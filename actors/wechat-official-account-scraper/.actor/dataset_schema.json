@@ -1,0 +1,58 @@
+{
+    "$schema": "https://apify.com/schemas/v1/dataset.ide.json",
+    "actorSpecification": 1,
+    "fields": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+            "articleId": { "type": "string" },
+            "title": { "type": "string" },
+            "url": { "type": "string" },
+            "accountName": { "type": "string" },
+            "accountWechatId": { "type": "string" },
+            "author": { "type": "string" },
+            "publishedAt": { "type": "string" },
+            "publishDate": { "type": "string" },
+            "summary": { "type": "string" },
+            "content": { "type": "string" },
+            "contentLength": { "type": "integer" },
+            "contentSource": { "type": "string" },
+            "coverUrl": { "type": "string" },
+            "images": {
+                "type": "array",
+                "items": { "type": "string" }
+            },
+            "ipLocation": { "type": "string" },
+            "biz": { "type": "string" },
+            "mid": { "type": "string" },
+            "fetchedAt": { "type": "string" }
+        },
+        "required": ["title", "url", "accountName", "content"]
+    },
+    "views": {
+        "overview": {
+            "title": "WeChat Articles Overview",
+            "transformation": {
+                "fields": [
+                    "title",
+                    "accountName",
+                    "publishDate",
+                    "contentSource",
+                    "contentLength",
+                    "url"
+                ]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "title": { "label": "Title", "format": "text" },
+                    "accountName": { "label": "Official Account", "format": "text" },
+                    "publishDate": { "label": "Published", "format": "text" },
+                    "contentSource": { "label": "Content Source", "format": "text" },
+                    "contentLength": { "label": "Chars", "format": "number" },
+                    "url": { "label": "WeChat URL", "format": "link" }
+                }
+            }
+        }
+    }
+}

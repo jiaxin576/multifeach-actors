@@ -1,0 +1,73 @@
+{
+    "$schema": "https://apify.com/schemas/v1/dataset.ide.json",
+    "actorSpecification": 1,
+    "fields": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+            "eventId": { "type": "string" },
+            "slug": { "type": "string" },
+            "title": { "type": "string" },
+            "question": { "type": "string" },
+            "url": { "type": "string" },
+            "category": { "type": "string" },
+            "active": { "type": "boolean" },
+            "closed": { "type": "boolean" },
+            "endDate": { "type": "string" },
+            "updatedAt": { "type": "string" },
+            "volumeTotal": { "type": "number" },
+            "volume24h": { "type": "number" },
+            "liquidity": { "type": "number" },
+            "leadingOutcome": { "type": "string" },
+            "leadingProbability": { "type": "number" },
+            "priceChange1d": { "type": ["number", "null"] },
+            "priceChange1wk": { "type": ["number", "null"] },
+            "outcomes": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string" },
+                        "probability": { "type": "number" },
+                        "price": { "type": "number" }
+                    }
+                }
+            },
+            "marketsCount": { "type": "integer" },
+            "subMarkets": { "type": "array" },
+            "summaryText": { "type": "string" },
+            "fetchedAt": { "type": "string" }
+        },
+        "required": ["title", "url", "outcomes", "volumeTotal"]
+    },
+    "views": {
+        "overview": {
+            "title": "Market Odds Overview",
+            "transformation": {
+                "fields": [
+                    "title",
+                    "leadingOutcome",
+                    "leadingProbability",
+                    "volume24h",
+                    "volumeTotal",
+                    "liquidity",
+                    "endDate",
+                    "url"
+                ]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "title": { "label": "Event Title", "format": "text" },
+                    "leadingOutcome": { "label": "Leading Outcome", "format": "text" },
+                    "leadingProbability": { "label": "Probability (%)", "format": "number" },
+                    "volume24h": { "label": "24h Volume ($)", "format": "number" },
+                    "volumeTotal": { "label": "Total Volume ($)", "format": "number" },
+                    "liquidity": { "label": "Liquidity ($)", "format": "number" },
+                    "endDate": { "label": "End Date", "format": "text" },
+                    "url": { "label": "Polymarket URL", "format": "link" }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,106 @@
+{
+    "$schema": "https://apify.com/schemas/v1/input.ide.json",
+    "title": "Polymarket Odds Tracker Input",
+    "description": "Search Polymarket prediction markets, fetch trending high-volume markets, or inspect a specific event slug. No API key or login required.",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "mode": {
+            "title": "Operation Mode",
+            "type": "string",
+            "description": "Choose whether to search by keyword, fetch trending/top-volume active markets, or inspect a single event by slug.",
+            "editor": "select",
+            "default": "search",
+            "enum": ["search", "trending", "event"],
+            "enumTitles": [
+                "Keyword Search (search)",
+                "Trending / Top Volume Markets (trending)",
+                "Single Event by Slug (event)"
+            ]
+        },
+        "query": {
+            "title": "Search Query",
+            "type": "string",
+            "description": "Keywords to search Polymarket events (used when mode = 'search', e.g., 'OpenAI', 'Federal Reserve', 'Bitcoin').",
+            "editor": "textfield",
+            "default": "OpenAI",
+            "prefill": "OpenAI"
+        },
+        "eventSlug": {
+            "title": "Event Slug or URL",
+            "type": "string",
+            "description": "Polymarket event slug or full URL (used when mode = 'event', e.g., 'fed-decision-in-december').",
+            "editor": "textfield"
+        },
+        "maxResults": {
+            "title": "Max Results",
+            "type": "integer",
+            "description": "Maximum number of prediction market events to return (1 - 100).",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+        },
+        "sortBy": {
+            "title": "Sort By (Trending Mode)",
+            "type": "string",
+            "description": "Ranking metric when mode = 'trending'.",
+            "editor": "select",
+            "default": "volume24hr",
+            "enum": ["volume24hr", "volume", "liquidity", "createdAt"],
+            "enumTitles": [
+                "24h Trading Volume",
+                "Total Volume",
+                "Liquidity",
+                "Newest Created"
+            ]
+        },
+        "activeOnly": {
+            "title": "Active Open Markets Only",
+            "type": "boolean",
+            "description": "If enabled, excludes closed/resolved markets.",
+            "default": true
+        },
+        "minVolume": {
+            "title": "Minimum Total Volume (USD)",
+            "type": "number",
+            "description": "Filter out low-liquidity markets whose total USD volume is below this threshold.",
+            "default": 0,
+            "minimum": 0
+        },
+        "sinceDate": {
+            "title": "Updated Since Date (YYYY-MM-DD)",
+            "type": "string",
+            "description": "Optional ISO date lower bound (YYYY-MM-DD). Only keep markets updated on or after this date.",
+            "editor": "textfield"
+        },
+        "mustIncludeKeywords": {
+            "title": "Title Must Include Keywords",
+            "type": "array",
+            "description": "Optional list of case-insensitive keywords; at least one must appear in the event title or question.",
+            "editor": "stringList",
+            "items": {
+                "type": "string"
+            }
+        },
+        "includeSubMarkets": {
+            "title": "Include All Sub-Markets",
+            "type": "boolean",
+            "description": "Include detailed odds for every sub-market inside multi-outcome Polymarket events.",
+            "default": true
+        },
+        "webhookUrl": {
+            "title": "Webhook Notification URL (Optional)",
+            "type": "string",
+            "description": "Optional HTTP POST webhook (Slack / Discord / Feishu / n8n / Make) to push structured alerts when matching events are found.",
+            "editor": "textfield"
+        },
+        "alertMinProbability": {
+            "title": "Webhook Alert Min Leading Probability (%)",
+            "type": "number",
+            "description": "Only trigger webhook notifications for markets whose leading outcome probability >= this percentage (0 - 100).",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 100
+        }
+    }
+}

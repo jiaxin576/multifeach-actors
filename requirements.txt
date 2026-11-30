@@ -1,0 +1,8 @@
+requests>=2.31.0,<3.0.0
+beautifulsoup4>=4.12.0,<5.0.0
+# Optional: for Apify Cloud / apify CLI local storage simulation
+# apify>=2.0.0,<5.0.0
+# Optional: for WeChat wappoc_appmsgcaptcha auto-solver
+# playwright>=1.45.0
+# opencv-python-headless>=4.9.0,<5.0.0
+# numpy>=1.26.0,<3.0.0

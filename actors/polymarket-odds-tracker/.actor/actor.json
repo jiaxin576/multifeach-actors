@@ -1,0 +1,16 @@
+{
+    "$schema": "https://apify.com/schemas/v1/actor.ide.json",
+    "actorSpecification": 1,
+    "name": "polymarket-odds-tracker",
+    "title": "Polymarket Live Odds & Volume Tracker (Server Actor / AI Agent API)",
+    "description": "Zero-key, zero-login Polymarket prediction market scraper & low-latency Standby API. Extracts real-time implied probabilities, 24h/total volume, liquidity, 1d/7d price movements, and supports webhook alerting.",
+    "version": "1.0",
+    "buildTag": "latest",
+    "usesStandbyMode": true,
+    "inputSchema": "./input_schema.json",
+    "outputSchema": "./output_schema.json",
+    "storages": {
+        "dataset": "./dataset_schema.json"
+    },
+    "dockerfile": "../Dockerfile"
+}

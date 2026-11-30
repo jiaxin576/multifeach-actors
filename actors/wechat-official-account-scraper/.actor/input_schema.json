@@ -1,0 +1,100 @@
+{
+    "$schema": "https://apify.com/schemas/v1/input.ide.json",
+    "title": "WeChat Official Account Scraper Input",
+    "description": "Search WeChat Official Account (微信公众号) articles by keyword or extract full text directly from mp.weixin.qq.com URLs. No API key or WeChat login required.",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "mode": {
+            "title": "Operation Mode",
+            "type": "string",
+            "description": "Search articles by keyword, filter by official account name, or extract directly from article URLs.",
+            "editor": "select",
+            "default": "search",
+            "enum": ["search", "account", "article"],
+            "enumTitles": [
+                "Keyword Search (search)",
+                "Filter by Official Account Name (account)",
+                "Direct Article URLs Extraction (article)"
+            ]
+        },
+        "query": {
+            "title": "Search Keyword",
+            "type": "string",
+            "description": "Chinese or English search keywords for WeChat Official Account articles (e.g., 'AI Agent', '大模型评测').",
+            "editor": "textfield",
+            "default": "AI Agent",
+            "prefill": "AI Agent"
+        },
+        "accountFilter": {
+            "title": "Official Account Name Filter (Optional)",
+            "type": "string",
+            "description": "Optional WeChat Official Account name filter (e.g., '量子位', '机器之心').",
+            "editor": "textfield"
+        },
+        "articleUrls": {
+            "title": "Direct WeChat Article URLs (mode = 'article')",
+            "type": "array",
+            "description": "List of mp.weixin.qq.com/s... URLs to extract full text & metadata from.",
+            "editor": "stringList",
+            "items": {
+                "type": "string"
+            }
+        },
+        "maxResults": {
+            "title": "Max Articles",
+            "type": "integer",
+            "description": "Maximum number of WeChat articles to return (1 - 50).",
+            "default": 15,
+            "minimum": 1,
+            "maximum": 50
+        },
+        "sinceDate": {
+            "title": "Published Since Date (YYYY-MM-DD)",
+            "type": "string",
+            "description": "Optional ISO date lower bound (YYYY-MM-DD). Only keep articles published on or after this date.",
+            "editor": "textfield"
+        },
+        "fetchFullContent": {
+            "title": "Fetch Full Article Body",
+            "type": "boolean",
+            "description": "When enabled, visits mp.weixin.qq.com to extract full cleaned article text (#js_content). Disable for ultra-fast metadata & summary retrieval.",
+            "default": true
+        },
+        "enableCaptchaSolver": {
+            "title": "Enable Auto Captcha Solver (Playwright + OpenCV)",
+            "type": "boolean",
+            "description": "Automatically solve WeChat wappoc_appmsgcaptcha slider verification and cache poc_sid when WeChat challenges anonymous requests.",
+            "default": true
+        },
+        "allowSummaryFallback": {
+            "title": "Allow Search Summary Fallback",
+            "type": "boolean",
+            "description": "If full-text extraction is blocked on an article, still keep the article with its search summary and contentSource='search_summary'.",
+            "default": true
+        },
+        "maxContentChars": {
+            "title": "Max Content Characters",
+            "type": "integer",
+            "description": "Maximum characters kept per article body (0 = unlimited).",
+            "default": 5000,
+            "minimum": 0,
+            "maximum": 50000
+        },
+        "webhookUrl": {
+            "title": "Webhook Notification URL (Optional)",
+            "type": "string",
+            "description": "Optional HTTP POST webhook (Slack / Feishu / DingTalk / n8n) to push newly scraped WeChat articles.",
+            "editor": "textfield"
+        },
+        "proxyConfiguration": {
+            "title": "Proxy Configuration (Recommended on Apify)",
+            "type": "object",
+            "description": "Optional Apify Proxy or custom proxy URLs to prevent Sogou IP rate limits during high-frequency scraping.",
+            "editor": "proxy",
+            "default": {
+                "useApifyProxy": true
+            }
+        }
+    }
+}
