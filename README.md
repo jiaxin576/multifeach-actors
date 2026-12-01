@@ -118,7 +118,7 @@ for item in res["items"]:
 
 1. 打开 **`https://console.apify.com/actors/new`** → 选择 **Link Git repository**。
 2. 填写：
-   - **Git URL**：`https://github.com/jiaxin576/apify-blueocean-actors.git`（若仓库为 Private 请配置 Deploy Key，Public 直接用 HTTPS 即可）
+   - **Git URL**：`https://github.com/jiaxin576/multifeach-actors.git`（公开仓库直接填 HTTPS 即可，无需配置 Deploy Key）
    - **Branch**：`main`
    - **Folder path**：留空（直接使用仓库根目录）
 3. 点击 **Build** 即可完成构建，构建后既可在 Console 表单里勾选同时跑两个源，也可在 **Settings → Server (Standby)** 直接使用低延迟 API。
