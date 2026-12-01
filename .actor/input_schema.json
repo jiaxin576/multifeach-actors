@@ -1,0 +1,180 @@
+{
+    "$schema": "https://apify.com/schemas/v1/input.ide.json",
+    "title": "MultiFetch Intelligence Crawler Input",
+    "description": "Run Polymarket Prediction Market Odds Tracker and WeChat Official Account (微信公众号) Scraper concurrently or individually. Zero API keys and zero login required.",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "sources": {
+            "title": "Data Sources",
+            "type": "array",
+            "description": "Choose which crawlers to invoke concurrently in this run. Select both ['polymarket', 'wechat'] to run simultaneously.",
+            "editor": "select",
+            "default": ["polymarket", "wechat"],
+            "prefill": ["polymarket", "wechat"],
+            "items": {
+                "type": "string",
+                "enum": ["polymarket", "wechat"],
+                "enumTitles": [
+                    "Polymarket Live Odds & Volume (polymarket)",
+                    "WeChat Official Accounts / 微信公众号 (wechat)"
+                ]
+            }
+        },
+        "query": {
+            "title": "Shared Search Query",
+            "type": "string",
+            "description": "Main search topic applied to all enabled sources (e.g., 'OpenAI', 'AI Agent', 'Bitcoin'). You can optionally override per-source queries below.",
+            "editor": "textfield",
+            "default": "OpenAI",
+            "prefill": "OpenAI"
+        },
+        "maxResultsPerSource": {
+            "title": "Max Results Per Source",
+            "type": "integer",
+            "description": "Maximum number of items to collect from each enabled source (1 - 50).",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 50
+        },
+        "sinceDate": {
+            "title": "Since Date (YYYY-MM-DD)",
+            "type": "string",
+            "description": "Optional ISO date lower bound shared across sources (e.g., '2026-10-01').",
+            "editor": "textfield"
+        },
+        "polymarketMode": {
+            "title": "Polymarket Mode",
+            "type": "string",
+            "description": "Operation mode for Polymarket: search by keyword, fetch trending/top-volume markets, or inspect a single event slug.",
+            "editor": "select",
+            "default": "search",
+            "enum": ["search", "trending", "event"],
+            "enumTitles": [
+                "Keyword Search (search)",
+                "Trending / Top Volume (trending)",
+                "Single Event by Slug (event)"
+            ],
+            "sectionCaption": "Polymarket Options",
+            "sectionDescription": "Fine-tune Polymarket Gamma API retrieval."
+        },
+        "polymarketQuery": {
+            "title": "Polymarket Query Override (Optional)",
+            "type": "string",
+            "description": "Optional English query override for Polymarket (falls back to Shared Search Query if empty).",
+            "editor": "textfield"
+        },
+        "polymarketEventSlug": {
+            "title": "Polymarket Event Slug or URL",
+            "type": "string",
+            "description": "Used when polymarketMode = 'event' (e.g., 'fed-decision-in-december').",
+            "editor": "textfield"
+        },
+        "polymarketSortBy": {
+            "title": "Polymarket Trending Sort Metric",
+            "type": "string",
+            "description": "Ranking field when polymarketMode = 'trending'.",
+            "editor": "select",
+            "default": "volume24hr",
+            "enum": ["volume24hr", "volume", "liquidity", "createdAt"]
+        },
+        "polymarketActiveOnly": {
+            "title": "Polymarket Active Open Markets Only",
+            "type": "boolean",
+            "description": "Exclude closed/resolved prediction markets.",
+            "default": true
+        },
+        "polymarketMinVolume": {
+            "title": "Polymarket Min Total Volume (USD)",
+            "type": "number",
+            "description": "Minimum total USD trading volume filter.",
+            "default": 0,
+            "minimum": 0
+        },
+        "polymarketIncludeSubMarkets": {
+            "title": "Polymarket Include All Sub-Markets",
+            "type": "boolean",
+            "description": "Include detailed odds for all sub-markets inside multi-outcome events.",
+            "default": true
+        },
+        "wechatMode": {
+            "title": "WeChat Mode",
+            "type": "string",
+            "description": "Search WeChat Official Accounts by keyword, filter by official account name, or extract directly from mp.weixin.qq.com URLs.",
+            "editor": "select",
+            "default": "search",
+            "enum": ["search", "account", "article"],
+            "enumTitles": [
+                "Keyword Search (search)",
+                "Filter by Official Account (account)",
+                "Direct Article URLs (article)"
+            ],
+            "sectionCaption": "WeChat Official Account Options (微信公众号)",
+            "sectionDescription": "Fine-tune Chinese WeChat Official Account search & full-text extraction."
+        },
+        "wechatQuery": {
+            "title": "WeChat Query Override (Optional)",
+            "type": "string",
+            "description": "Optional Chinese/bilingual query override for WeChat (falls back to Shared Search Query if empty).",
+            "editor": "textfield"
+        },
+        "wechatAccountFilter": {
+            "title": "WeChat Official Account Name Filter (Optional)",
+            "type": "string",
+            "description": "Restrict results to a specific Official Account name (e.g., '量子位', '机器之心').",
+            "editor": "textfield"
+        },
+        "wechatArticleUrls": {
+            "title": "WeChat Direct Article URLs (wechatMode = 'article')",
+            "type": "array",
+            "description": "List of mp.weixin.qq.com/s... URLs to extract directly.",
+            "editor": "stringList",
+            "items": {
+                "type": "string"
+            }
+        },
+        "wechatFetchFullContent": {
+            "title": "WeChat Fetch Full Article Body",
+            "type": "boolean",
+            "description": "Visit mp.weixin.qq.com to extract full cleaned article text (#js_content). Disable for ultra-fast metadata/summary retrieval.",
+            "default": true
+        },
+        "wechatEnableCaptchaSolver": {
+            "title": "WeChat Auto Captcha Solver (Playwright + OpenCV)",
+            "type": "boolean",
+            "description": "Automatically solve wappoc_appmsgcaptcha slider verification and cache poc_sid.",
+            "default": true
+        },
+        "wechatAllowSummaryFallback": {
+            "title": "WeChat Allow Search Summary Fallback",
+            "type": "boolean",
+            "description": "Keep articles with search summary if full-text extraction is blocked.",
+            "default": true
+        },
+        "wechatMaxContentChars": {
+            "title": "WeChat Max Content Characters",
+            "type": "integer",
+            "description": "Maximum characters kept per WeChat article body (0 = unlimited).",
+            "default": 5000,
+            "minimum": 0,
+            "maximum": 50000
+        },
+        "webhookUrl": {
+            "title": "Webhook Notification URL (Optional)",
+            "type": "string",
+            "description": "Optional HTTP POST webhook (Slack / Discord / Feishu / DingTalk / n8n) to receive the combined crawl results.",
+            "editor": "textfield",
+            "sectionCaption": "Automation & Proxy",
+            "sectionDescription": "Optional webhook workflow push and Apify Proxy settings."
+        },
+        "proxyConfiguration": {
+            "title": "Proxy Configuration (Recommended for WeChat on Apify)",
+            "type": "object",
+            "description": "Optional Apify Proxy or custom proxy URLs to prevent Sogou IP rate limits.",
+            "editor": "proxy",
+            "default": {
+                "useApifyProxy": true
+            }
+        }
+    }
+}

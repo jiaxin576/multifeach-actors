@@ -1,0 +1,17 @@
+{
+    "$schema": "https://apify.com/schemas/v1/output.ide.json",
+    "actorOutputSchemaVersion": 1,
+    "title": "MultiFetch Intelligence Crawler Output",
+    "properties": {
+        "results": {
+            "type": "string",
+            "title": "Combined Multi-Source Intelligence Dataset",
+            "template": "{{links.apiDefaultDatasetUrl}}/items"
+        },
+        "summary": {
+            "type": "string",
+            "title": "Run Summary (Counts & Per-Source Status)",
+            "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/OUTPUT_SUMMARY"
+        }
+    }
+}

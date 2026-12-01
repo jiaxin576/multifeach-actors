@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "apify-blueocean-actors"
+name = "multifetch-intelligence-crawler"
 version = "1.0.0"
-description = "Two zero-key, zero-login Python Apify Actors (Polymarket Live Odds Tracker & WeChat Official Account Scraper) with dual Standard + Server/Standby HTTP API modes."
+description = "All-in-one zero-key, zero-login multi-source crawler & Apify Server Actor combining Polymarket Live Odds Tracker and WeChat Official Account Scraper."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

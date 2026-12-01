@@ -1,0 +1,16 @@
+{
+    "$schema": "https://apify.com/schemas/v1/actor.ide.json",
+    "actorSpecification": 1,
+    "name": "multifetch-intelligence-crawler",
+    "title": "MultiFetch Intelligence Crawler — Polymarket Odds + WeChat Official Accounts (Zero-Key Server Actor)",
+    "description": "All-in-one zero-key, zero-login multi-source crawler & Standby HTTP API. Concurrently extracts real-time Polymarket prediction market odds/volume AND Chinese WeChat Official Account (微信公众号) articles in a single run, with unified AI-ready Output Schema and Webhook push.",
+    "version": "1.0",
+    "buildTag": "latest",
+    "usesStandbyMode": true,
+    "inputSchema": "./input_schema.json",
+    "outputSchema": "./output_schema.json",
+    "storages": {
+        "dataset": "./dataset_schema.json"
+    },
+    "dockerfile": "../Dockerfile"
+}

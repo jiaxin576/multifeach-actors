@@ -1,0 +1,50 @@
+{
+    "$schema": "https://apify.com/schemas/v1/dataset.ide.json",
+    "actorSpecification": 1,
+    "fields": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+            "source": {
+                "type": "string",
+                "enum": ["polymarket", "wechat"]
+            },
+            "id": { "type": "string" },
+            "title": { "type": "string" },
+            "url": { "type": "string" },
+            "authorOrCategory": { "type": "string" },
+            "publishedDate": { "type": "string" },
+            "keyMetric": { "type": "string" },
+            "content": { "type": "string" },
+            "fetchedAt": { "type": "string" },
+            "details": { "type": "object" }
+        },
+        "required": ["source", "title", "url", "content"]
+    },
+    "views": {
+        "overview": {
+            "title": "Unified Multi-Source Overview",
+            "transformation": {
+                "fields": [
+                    "source",
+                    "title",
+                    "authorOrCategory",
+                    "publishedDate",
+                    "keyMetric",
+                    "url"
+                ]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "source": { "label": "Source", "format": "text" },
+                    "title": { "label": "Title / Event", "format": "text" },
+                    "authorOrCategory": { "label": "Account / Category", "format": "text" },
+                    "publishedDate": { "label": "Date", "format": "text" },
+                    "keyMetric": { "label": "Odds / Content Metric", "format": "text" },
+                    "url": { "label": "URL", "format": "link" }
+                }
+            }
+        }
+    }
+}

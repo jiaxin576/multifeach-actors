@@ -1,158 +1,131 @@
-# Apify Blue-Ocean Actors (Zero-Key · Zero-Login · Dual Standard + Server Standby)
+# MultiFetch Intelligence Crawler — Polymarket + 微信公众号（综合爬取工具 & Apify Server Actor）
 
-面向 Apify Store 蓝海切口打造的 **独立 Python 代码库**，精选 2 个 **完全免费、不需要任何第三方 API Key、不需要账号登录/Cookie** 的高价值数据源，按 Apify 官方 Actor 规范（含 `usesStandbyMode: true`、精准 Input/Output/Dataset Schema、Webhook 业务流推送、Dockerfile）封装，**本地可直接运行，也可直接上传至 Apify Console 变现**。
+一个**零 API Key、零登录账号**的综合多源情报爬取工具与标准 Apify Actor，支持在**单次运行或单次 HTTP 请求中同时并发调用**两个高价值蓝海数据源（也可按需单选其一）：
 
----
-
-## 为什么选择这 2 个蓝海 Actor？
-
-| Actor 目录 | 对应切口 | 零门槛特性 | 商业化 / AI Agent 价值 |
-| :--- | :--- | :--- | :--- |
-| **`actors/wechat-official-account-scraper`** | **蓝海切口 ①：非英语/中文垂类平台**（对标 Rising Stars 中文公众号抓取） | **0 API Key、0 微信登录**；兼容搜狗最新 `iWeixin` SSR 直出 + 经典 PC/WAP 双解析 + 内置 Playwright/OpenCV 滑块自动过验 | 中文深度商业/科技舆情、竞品监控、知识库采集，海外开发者极少覆盖 |
-| **`actors/polymarket-odds-tracker`** | **蓝海切口 ② & ③：AI Agent 低延迟 Server Actor + 金融交易数据 + 告警流** | **0 API Key、0 钱包/登录**；直连 Polymarket 公开 Gamma API，毫秒级响应 | AI Agent 实时金融/宏观事件概率查询、MCP 工具调用、概率异动 Webhook 告警 |
+1. **Polymarket 预测市场实时赔率与交易量追踪（`polymarket`）**
+   - 直连公开 Gamma API，支持关键词检索（`search`）、热门 24h 成交量/流动性榜单（`trending`）、单事件深度解析（`event`）。
+   - 返回标准化隐含概率（`0-100%`）、24h/总成交量、流动性、1日/7日价格变动及多子盘口明细。
+2. **微信公众号文章检索与全文提取（`wechat`）**
+   - 无需微信登录；兼容新版搜狗 `iWeixin` SSR 直出 `mp.weixin.qq.com` 卡片与经典 PC/WAP 双解析。
+   - 支持直接抓取 `#js_content` 与图文笔记 `content_noencode` 正文、自动滑块过验（Playwright + OpenCV）及 `poc_sid` 复用缓存，并支持极速摘要模式与 Apify Proxy。
 
 ---
 
-## 仓库目录结构
+## 核心特性
+
+- **一仓一 Actor，开箱即用**：根目录直接包含 `.actor/actor.json`、`Dockerfile`、`requirements.txt` 与 `src/`，在 Apify Console 导入 Git 仓库时**无需填写 Folder path**。
+- **并发调度 + 故障隔离**：同时抓取 `polymarket` 与 `wechat` 时采用多线程并发；任一数据源波动不影响另一数据源正常输出。
+- **统一 AI-Ready Output Schema**：每条数据均包含统一顶层字段（`source`、`id`、`title`、`url`、`authorOrCategory`、`publishedDate`、`keyMetric`、`content`、`fetchedAt`）以及完整源专属 `details` 对象。
+- **双模运行（Batch Actor + Standby Server Actor）**：已配置 `"usesStandbyMode": true`，支持 Apify Readiness Probe、低延迟 HTTP JSON API 与 MCP 工具调用。
+- **内置 Webhook 业务流推送**：可将合并采集结果一键推送到 Slack / Discord / 飞书 / 钉钉 / n8n。
+
+---
+
+## 目录结构
 
 ```text
-apify-blueocean-actors/
-├── README.md
-├── pyproject.toml
+.
+├── .actor/
+│   ├── actor.json              # usesStandbyMode: true + Schema 引用
+│   ├── input_schema.json       # 综合表单（支持同时选 polymarket + wechat，支持分别覆盖关键词）
+│   ├── output_schema.json
+│   └── dataset_schema.json     # 统一多源概览表格视图
+├── Dockerfile                  # 基于官方 apify/actor-python-playwright:3.12
 ├── requirements.txt
-├── run_local.py                                   # 一键本地运行入口（CLI & 本地 Standby Server）
-├── tests/
-│   └── test_actors.py                             # 单元测试 + Apify Schema 校验 + Readiness Probe 测试
-└── actors/
-    ├── polymarket-odds-tracker/                   # Actor 1：可直接单独部署到 Apify
-    │   ├── .actor/
-    │   │   ├── actor.json                         # usesStandbyMode: true
-    │   │   ├── input_schema.json
-    │   │   ├── output_schema.json
-    │   │   └── dataset_schema.json
-    │   ├── Dockerfile
-    │   ├── requirements.txt
-    │   ├── README.md
-    │   └── src/
-    │       ├── __init__.py
-    │       ├── __main__.py
-    │       ├── main.py                            # 自动识别 Apify Standby / Batch Run / 本地 CLI
-    │       ├── scraper.py                         # 独立核心抓取与 Webhook 引擎
-    │       └── server.py                          # Standby HTTP Server（含 readiness probe）
-    └── wechat-official-account-scraper/           # Actor 2：可直接单独部署到 Apify
-        ├── .actor/
-        │   ├── actor.json                         # usesStandbyMode: true
-        │   ├── input_schema.json
-        │   ├── output_schema.json
-        │   └── dataset_schema.json
-        ├── Dockerfile
-        ├── requirements.txt
-        ├── README.md
-        └── src/
-            ├── __init__.py
-            ├── __main__.py
-            ├── main.py
-            ├── scraper.py
-            ├── server.py
-            └── wappoc_solver.py                   # 自动解锁 wappoc_appmsgcaptcha 并缓存 poc_sid
+├── pyproject.toml
+├── run_local.py                # 一键本地 CLI / Standby Server 入口
+├── src/
+│   ├── __init__.py
+│   ├── __main__.py             # python -m src 入口
+│   ├── orchestrator.py         # 并发调度引擎 + 统一 Schema 归一化 + Webhook 推送
+│   ├── polymarket.py           # Polymarket Gamma API 采集模块
+│   ├── wechat.py               # 微信公众号搜索与全文提取模块
+│   ├── wappoc_solver.py        # 微信 wappoc_appmsgcaptcha 滑块自动过验模块
+│   ├── server.py               # 统一 Standby HTTP API 服务
+│   └── main.py                 # Apify Dual-Mode + 本地 CLI 入口
+└── tests/
+    └── test_unified_actor.py
 ```
 
 ---
 
-## 快速上手（本地直接使用，无需 Apify 账号）
+## 本地快速使用（无需 Apify 账号）
 
 ### 1. 安装基础依赖
 
 ```bash
-pip install -r requirements.txt
+pip install requests beautifulsoup4
 ```
 
-> 若希望本地运行微信公众号全量正文抓取时的滑块自动过验（`wappoc_appmsgcaptcha`），可选安装：
-> ```bash
-> pip install playwright opencv-python-headless numpy
-> playwright install chromium
-> ```
+> 如需本地启用微信公众号滑块自动过验，可选安装：`pip install playwright opencv-python-headless numpy && playwright install chromium`。
 
-### 2. 直接运行 CLI
+### 2. CLI 调用示例
 
 ```bash
-# 1) Polymarket：按关键词搜索活跃预测盘口
-python3 run_local.py polymarket --mode search --query "OpenAI" --limit 5
+# 1) 同时并发调用 Polymarket + 微信公众号（共享关键词）
+python3 run_local.py --query "OpenAI" --sources polymarket,wechat --limit 5 --wechat-summary-only
 
-# 2) Polymarket：获取 24 小时交易量 Top 热门盘口
-python3 run_local.py polymarket --mode trending --sort-by volume24hr --limit 5
+# 2) 同时调用两个工具，但分别使用英文 / 中文关键词（推荐跨语言调研！）
+python3 run_local.py \
+  --sources polymarket,wechat \
+  --polymarket-query "OpenAI" \
+  --wechat-query "OpenAI 大模型" \
+  --limit 5 --output output/openai_combined.json
 
-# 3) Polymarket：启动本地 Server Actor (Standby HTTP API)
-python3 run_local.py polymarket --serve --port 4321
-# 测试接口：curl "http://127.0.0.1:4321/search?q=OpenAI&limit=5"
+# 3) 仅调用 Polymarket 24 小时成交量热门榜
+python3 run_local.py --sources polymarket --polymarket-mode trending --limit 5
 
-# 4) 微信公众号：极速模式（仅抓搜索元数据+摘要，毫秒级，适合高频舆情监控）
-python3 run_local.py wechat --query "AI Agent" --limit 5 --summary-only
+# 4) 仅调用微信公众号全文抓取
+python3 run_local.py --sources wechat --query "AI Agent" --limit 5
 
-# 5) 微信公众号：全文抓取模式（访问 mp.weixin.qq.com 提取完整正文 + 自动过验）
-python3 run_local.py wechat --query "AI Agent" --limit 5
-
-# 6) 微信公众号：启动本地 Server Actor (Standby HTTP API)
-python3 run_local.py wechat --serve --port 4322
-# 测试接口：curl "http://127.0.0.1:4322/search?q=AI+Agent&limit=5&fetchFullContent=false"
+# 5) 启动统一 Standby HTTP API 服务（同时暴露组合接口与单源接口）
+python3 run_local.py --serve --port 4321
 ```
 
-### 3. 作为 Python 库直接 `import`
+### 3. Standby Server HTTP API 接口
+
+启动 `--serve` 或在 Apify 开启 Server (Standby) 后可直接调用：
+
+- `GET /crawl?q=OpenAI&sources=polymarket,wechat&limit=5` —— **同时并发爬取 2 个数据源**
+- `POST /crawl` —— 传入完整 Actor Input JSON 执行综合爬取
+- `GET /polymarket/search?q=OpenAI&limit=10`
+- `GET /polymarket/trending?sortBy=volume24hr&limit=10`
+- `GET /polymarket/event?slug=<event-slug>`
+- `GET /wechat/search?q=AI+Agent&limit=10&fetchFullContent=false`
+- `GET /wechat/article?url=https://mp.weixin.qq.com/s/...`
+- `GET /health`
+
+### 4. Python 代码直接导入调用
 
 ```python
-import sys
-sys.path.insert(0, "actors/polymarket-odds-tracker")
-from src.scraper import run_polymarket_task
+from src import run_unified_crawl
 
-res = run_polymarket_task({
-    "mode": "trending",
-    "sortBy": "volume24hr",
-    "maxResults": 5,
-    "activeOnly": True,
+res = run_unified_crawl({
+    "sources": ["polymarket", "wechat"],
+    "polymarketQuery": "OpenAI",
+    "wechatQuery": "OpenAI 大模型",
+    "maxResultsPerSource": 5,
+    "wechatFetchFullContent": False,
 })
-for ev in res["items"]:
-    print(ev["title"], "->", ev["leadingOutcome"], f"{ev['leadingProbability']}%")
+print(res["countsBySource"])
+for item in res["items"]:
+    print(f"[{item['source']}] {item['title']} -> {item['keyMetric']}")
 ```
 
 ---
 
-## 如何部署到 Apify Store（对照 `https://console.apify.com/actors/new`）
+## 部署到 Apify Console（`https://console.apify.com/actors/new`）
 
-本仓库中的两个目录 `actors/polymarket-odds-tracker` 和 `actors/wechat-official-account-scraper` 均为 **开箱即用的标准 Apify Actor**，支持以下两种官方创建方式：
-
-### 方式 A：通过 Apify Console 网页直接导入 Git 仓库（最简单）
-
-1. 将本仓库推送到你的 GitHub（公开或私有仓库均可）。
-2. 打开 **`https://console.apify.com/actors/new`**。
-3. 选择 **"Link Git repository"**（或创建空白 Actor 后在 **Source -> Source type** 选择 **Git repository**）：
-   - **Git URL**：填入你的 GitHub 仓库地址（例如 `https://github.com/<you>/apify-blueocean-actors.git`）。
+1. 打开 **`https://console.apify.com/actors/new`** → 选择 **Link Git repository**。
+2. 填写：
+   - **Git URL**：`https://github.com/jiaxin576/apify-blueocean-actors.git`（若仓库为 Private 请配置 Deploy Key，Public 直接用 HTTPS 即可）
    - **Branch**：`main`
-   - **Folder path（子目录路径）**：
-     - 创建第 1 个 Actor 时填：`actors/polymarket-odds-tracker`
-     - 创建第 2 个 Actor 时填：`actors/wechat-official-account-scraper`
-4. 点击 **Build** —— Apify 会自动读取子目录下的 `.actor/actor.json`、`Dockerfile`、`input_schema.json`、`output_schema.json`、`dataset_schema.json` 并构建镜像。
-5. 开启 Server Actor（Standby）与变现：
-   - `.actor/actor.json` 已默认配置 `"usesStandbyMode": true`，Build 后可在 **Settings -> Server (Standby)** 看到低延迟 HTTP API 端点，并自动被 Apify MCP Server 发现供 AI Agent 调用。
-   - 在 **Publication -> Monetization** 中选择 **Pay per event (PPE)** 或 **Pay per result (PPR)** 定价发布到 Apify Store。
-
-### 方式 B：通过 Apify CLI 一键推送（推荐职业开发者）
-
-```bash
-npm install -g apify-cli
-apify login
-
-# 推送 Polymarket Actor
-cd actors/polymarket-odds-tracker
-apify push
-
-# 推送微信公众号 Actor
-cd ../wechat-official-account-scraper
-apify push
-```
+   - **Folder path**：留空（直接使用仓库根目录）
+3. 点击 **Build** 即可完成构建，构建后既可在 Console 表单里勾选同时跑两个源，也可在 **Settings → Server (Standby)** 直接使用低延迟 API。
 
 ---
 
-## 运行自动化测试
+## 运行单元测试
 
 ```bash
 python3 -m unittest discover -s tests -v
