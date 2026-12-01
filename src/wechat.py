@@ -26,7 +26,11 @@ from bs4 import BeautifulSoup, Tag
 import requests
 import urllib3
 
-from .wappoc_solver import ensure_verified_wechat_poc_session, load_cached_poc_session
+from .wappoc_solver import (
+    ensure_verified_wechat_poc_session,
+    fetch_sogou_search_via_playwright,
+    load_cached_poc_session,
+)
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -661,7 +665,7 @@ class WechatOfficialAccountScraper:
 
         for page in range(1, max_pages + 1):
             page_items: List[Dict[str, Any]] = []
-            # 1) Primary: PC endpoint (redirects cleanly to www.sogou.com/iweixin with ~40+ direct cards OR classic PC)
+            # 1) Fast path: HTTP PC endpoint (redirects cleanly to www.sogou.com/iweixin OR classic PC)
             pc_url = "https://weixin.sogou.com/weixin?" + urllib.parse.urlencode(
                 {
                     "type": "2",
@@ -671,35 +675,62 @@ class WechatOfficialAccountScraper:
                     "page": str(page),
                 }
             )
-            for pc_attempt in range(3):
-                try:
-                    resp = self._request_with_retry(
-                        self.session, pc_url, headers={"Referer": "https://weixin.sogou.com/"}
+            try:
+                resp = self._request_with_retry(
+                    self.session, pc_url, headers={"Referer": "https://weixin.sogou.com/"}
+                )
+                if "result-card" in resp.text:
+                    page_items = self._parse_iweixin_cards(resp.text, resp.url)
+                else:
+                    self._activate_approve(self.session, resp.text, resp.url)
+                    page_items = self._parse_classic_sogou_items(
+                        resp.text,
+                        resp.url,
+                        self.session.cookies.get_dict(),
+                        DEFAULT_PC_UA,
                     )
-                    if "result-card" in resp.text:
-                        page_items = self._parse_iweixin_cards(resp.text, resp.url)
-                    else:
-                        self._activate_approve(self.session, resp.text, resp.url)
-                        page_items = self._parse_classic_sogou_items(
-                            resp.text,
-                            resp.url,
-                            self.session.cookies.get_dict(),
-                            DEFAULT_PC_UA,
-                        )
+                if not page_items:
+                    print(
+                        f"[wechat-scraper] HTTP search page {page} returned 0 items "
+                        f"(status={resp.status_code}, len={len(resp.text)}, url={resp.url[:80]}). "
+                        f"Falling back to Playwright Chromium...",
+                        file=sys.stderr,
+                    )
+            except Exception as exc:
+                print(
+                    f"[wechat-scraper] HTTP search page {page} error: {exc}. "
+                    f"Falling back to Playwright Chromium...",
+                    file=sys.stderr,
+                )
+
+            # 2) Reliable browser fallback: Playwright Chromium (bypasses JA3 blocks, hydrates Next.js, solves TCaptcha)
+            if not page_items:
+                pw_proxy_candidates = [self.proxy_url, ""] if self.proxy_url else [""]
+                for pw_proxy in pw_proxy_candidates:
+                    pw_res = fetch_sogou_search_via_playwright(
+                        pc_url,
+                        proxy_url=pw_proxy,
+                    )
+                    pw_html = str(pw_res.get("html") or "")
+                    pw_url = str(pw_res.get("final_url") or pc_url)
+                    pw_cookies = pw_res.get("cookies") or {}
+                    pw_ua = str(pw_res.get("user_agent") or DEFAULT_PC_UA)
+                    if pw_cookies:
+                        for ck_k, ck_v in pw_cookies.items():
+                            self.session.cookies.set(ck_k, str(ck_v), domain=".sogou.com")
+                    if "result-card" in pw_html:
+                        page_items = self._parse_iweixin_cards(pw_html, pw_url)
+                    elif pw_html:
+                        page_items = self._parse_classic_sogou_items(pw_html, pw_url, pw_cookies, pw_ua)
+                    print(
+                        f"[wechat-scraper] Playwright search page {page} (proxy={'yes' if pw_proxy else 'no'}) "
+                        f"returned {len(page_items)} candidate(s) (url={pw_url[:80]}).",
+                        file=sys.stderr,
+                    )
                     if page_items:
                         break
-                    # Sogou occasionally returns a lightweight shell or rate-limit page; refresh session & retry
-                    if pc_attempt < 2:
-                        time.sleep(1.2 * (pc_attempt + 1))
-                        self.session = self._make_session(DEFAULT_PC_UA)
-                        suv = str(int(time.time() * 1_000_000) + random.randint(0, 1000))
-                        self.session.cookies.set("SUV", suv, domain=".sogou.com")
-                except Exception as exc:
-                    print(f"[wechat-scraper] PC search page {page} warning: {exc}", file=sys.stderr)
-                    if pc_attempt < 2:
-                        time.sleep(1.0 * (pc_attempt + 1))
 
-            # 2) Fallback: WAP endpoint
+            # 3) Tertiary fallback: WAP endpoint (for minimal environments without Playwright)
             if not page_items:
                 wap_sess = self._make_session(DEFAULT_WAP_UA)
                 suv = str(int(time.time() * 1_000_000) + random.randint(0, 1000))

@@ -1,8 +1,11 @@
-"""Automatic verifier for WeChat MP `wappoc_appmsgcaptcha` slider challenge.
+"""Playwright + OpenCV helpers for WeChat & Sogou anti-bot recovery.
 
-Solves Tencent TCaptcha slider verification via Xvfb + Playwright + OpenCV
-when anonymous requests to mp.weixin.qq.com trigger environment verification,
-and caches the resulting `poc_sid` cookie for reuse across concurrent requests.
+Provides two isolated browser automation capabilities:
+1. `ensure_verified_wechat_poc_session`: Solves WeChat MP `wappoc_appmsgcaptcha`
+   slider challenge and caches `poc_sid` cookies for fast subsequent HTTP fetches.
+2. `fetch_sogou_search_via_playwright`: Renders Sogou WeChat (`weixin.sogou.com` ->
+   `www.sogou.com/iweixin`) in real Chromium when bare `requests` hits Sogou's
+   JA3/captcha block or unhydrated Next.js shell, and auto-solves Sogou TCaptcha if shown.
 """
 
 from __future__ import annotations
@@ -20,10 +23,32 @@ import sys
 import tempfile
 import time
 from typing import Any, Dict, Optional, Tuple
+import urllib.parse
 
 POC_CACHE_PATH = Path(tempfile.gettempdir()) / "apify_wechat_poc_cache.json"
 POC_LOCK_PATH = Path(tempfile.gettempdir()) / "apify_wechat_poc_cache.lock"
 POC_CACHE_TTL_SEC = 48 * 3600
+
+
+def parse_playwright_proxy(proxy_url: str) -> Optional[Dict[str, str]]:
+    """Convert http://user:pass@host:port into Playwright's proxy dict format."""
+    raw = str(proxy_url or "").strip()
+    if not raw:
+        return None
+    if "://" not in raw:
+        raw = "http://" + raw
+    parsed = urllib.parse.urlsplit(raw)
+    if not parsed.hostname:
+        return None
+    server = f"{parsed.scheme}://{parsed.hostname}"
+    if parsed.port:
+        server += f":{parsed.port}"
+    cfg: Dict[str, str] = {"server": server}
+    if parsed.username:
+        cfg["username"] = urllib.parse.unquote(parsed.username)
+    if parsed.password:
+        cfg["password"] = urllib.parse.unquote(parsed.password)
+    return cfg
 
 
 def load_cached_poc_session(cache_path: Path = POC_CACHE_PATH) -> Dict[str, Any]:
@@ -163,6 +188,184 @@ def _calc_tcaptcha_drag_dx(
     return (target_left - init_left), slider_it, float(max_val)
 
 
+def _launch_browser(playwright_obj: Any, *, headless: bool, proxy_url: str = "") -> Any:
+    proxy_raw = (
+        proxy_url
+        or os.environ.get("https_proxy")
+        or os.environ.get("HTTPS_PROXY")
+        or os.environ.get("http_proxy")
+        or os.environ.get("HTTP_PROXY")
+        or ""
+    ).strip()
+    launch_kwargs: Dict[str, Any] = {
+        "headless": headless,
+        "args": [
+            "--disable-blink-features=AutomationControlled",
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--ignore-certificate-errors",
+        ],
+    }
+    proxy_cfg = parse_playwright_proxy(proxy_raw)
+    if proxy_cfg:
+        launch_kwargs["proxy"] = proxy_cfg
+
+    for ch in ("chrome", None):
+        try:
+            kw = dict(launch_kwargs)
+            if ch:
+                kw["channel"] = ch
+            return playwright_obj.chromium.launch(**kw)
+        except Exception:
+            continue
+    return None
+
+
+def _attempt_solve_tcaptcha_slider(
+    page: Any,
+    cap_imgs: Dict[str, Any],
+    verify_state: Dict[str, str],
+    *,
+    is_still_blocked_fn: Any,
+    max_attempts: int = 6,
+) -> bool:
+    """Generic Tencent TCaptcha slider solver (works for both WeChat wappoc & Sogou captcha)."""
+    import numpy as np
+
+    for _ in range(max_attempts):
+        for _ in range(25):
+            page.wait_for_timeout(250)
+            try:
+                if not is_still_blocked_fn(page):
+                    return True
+            except Exception:
+                pass
+            if "bg" in cap_imgs and "sprite" in cap_imgs:
+                break
+
+        try:
+            if not is_still_blocked_fn(page):
+                return True
+        except Exception:
+            pass
+
+        drag_frame = next((f for f in page.frames if "drag_ele" in f.url), None)
+        if not drag_frame or "bg" not in cap_imgs or "sprite" not in cap_imgs:
+            continue
+
+        page.wait_for_timeout(450)
+        try:
+            frame_box = page.evaluate(
+                """() => {
+                    const el = document.querySelector("iframe#tcaptcha_iframe_dy");
+                    return el ? el.getBoundingClientRect() : null;
+                }"""
+            )
+            dom_info = drag_frame.evaluate(
+                """() => {
+                    const bg = document.querySelector("#slideBg");
+                    const fg = Array.from(document.querySelectorAll(".tc-fg-item"));
+                    return {
+                        bgRect: bg ? bg.getBoundingClientRect() : null,
+                        fgItems: fg.map(el => ({
+                            cls: el.className,
+                            style: el.getAttribute("style") || "",
+                            bgImg: getComputedStyle(el).backgroundImage,
+                            bgSize: getComputedStyle(el).backgroundSize,
+                            bgPos: getComputedStyle(el).backgroundPosition,
+                            rect: el.getBoundingClientRect()
+                        }))
+                    };
+                }"""
+            )
+        except Exception:
+            continue
+
+        if not frame_box:
+            continue
+        sol = _calc_tcaptcha_drag_dx(cap_imgs.get("bg"), cap_imgs.get("sprite"), dom_info)
+        cap_imgs.clear()
+        if not sol:
+            continue
+
+        dx, s_it, _ = sol
+        sx = frame_box["x"] + s_it["rect"]["x"] + s_it["rect"]["width"] / 2 + random.uniform(-3.0, 3.0)
+        sy = frame_box["y"] + s_it["rect"]["y"] + s_it["rect"]["height"] / 2 + random.uniform(-2.0, 2.0)
+
+        page.mouse.move(sx - 60, sy - 40, steps=6)
+        time.sleep(random.uniform(0.08, 0.15))
+        page.mouse.move(sx, sy, steps=8)
+        time.sleep(random.uniform(0.12, 0.22))
+        page.mouse.down()
+        time.sleep(random.uniform(0.08, 0.14))
+
+        overshoot = random.uniform(1.5, 3.0)
+        total_steps = random.randint(26, 36)
+        for i in range(1, total_steps + 1):
+            t = i / total_steps
+            ease = 1.0 - (1.0 - t) ** 3
+            cx = sx + (dx + overshoot) * ease
+            cy = sy + float(np.sin(t * np.pi)) * random.uniform(-2.0, 2.0)
+            page.mouse.move(cx, cy)
+            time.sleep(random.uniform(0.012, 0.025))
+
+        time.sleep(random.uniform(0.06, 0.12))
+        for i in range(1, 5):
+            cx = sx + dx + overshoot * (1.0 - i / 4.0)
+            page.mouse.move(cx, sy + random.uniform(-0.4, 0.4))
+            time.sleep(random.uniform(0.02, 0.04))
+        time.sleep(random.uniform(0.10, 0.18))
+        verify_state["code"] = ""
+        page.mouse.up()
+
+        for _ in range(20):
+            try:
+                page.wait_for_timeout(200)
+                if verify_state["code"] or not is_still_blocked_fn(page):
+                    break
+            except Exception:
+                time.sleep(0.2)
+
+        if verify_state["code"] and verify_state["code"] != "0":
+            continue
+
+        for _ in range(30):
+            try:
+                page.wait_for_timeout(350)
+                if not is_still_blocked_fn(page):
+                    return True
+            except Exception:
+                time.sleep(0.35)
+    return False
+
+
+def _attach_tcaptcha_interceptor(page: Any, cap_imgs: Dict[str, Any], verify_state: Dict[str, str]) -> None:
+    import cv2
+    import numpy as np
+
+    def _on_response(res: Any) -> None:
+        if "cap_union_new_getcapbysig" in res.url and res.status == 200:
+            try:
+                raw = res.body()
+                if "img_index=1" in res.url:
+                    cap_imgs["bg"] = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+                elif "img_index=0" in res.url:
+                    cap_imgs["sprite"] = cv2.imdecode(
+                        np.frombuffer(raw, np.uint8), cv2.IMREAD_UNCHANGED
+                    )
+            except Exception:
+                pass
+        elif "cap_union_new_verify" in res.url and res.status == 200:
+            try:
+                m_ec = re.search(r'"errorCode"\s*:\s*"(\d+)"', res.text())
+                if m_ec:
+                    verify_state["code"] = m_ec.group(1)
+            except Exception:
+                pass
+
+    page.on("response", _on_response)
+
+
 def run_playwright_solver(
     target_url: str,
     *,
@@ -178,50 +381,21 @@ def run_playwright_solver(
         "html": "",
     }
     try:
-        import cv2
-        import numpy as np
+        import cv2  # noqa: F401
+        import numpy as np  # noqa: F401
         from playwright.sync_api import sync_playwright
     except ImportError:
         return result
 
-    proxy_srv = (
-        proxy_url
-        or os.environ.get("https_proxy")
-        or os.environ.get("HTTPS_PROXY")
-        or os.environ.get("http_proxy")
-        or os.environ.get("HTTP_PROXY")
-        or ""
-    ).strip()
-
     with sync_playwright() as p:
-        launch_kwargs: Dict[str, Any] = {
-            "headless": headless,
-            "args": [
-                "--disable-blink-features=AutomationControlled",
-                "--no-sandbox",
-                "--disable-dev-shm-usage",
-                "--ignore-certificate-errors",
-            ],
-        }
-        if proxy_srv:
-            launch_kwargs["proxy"] = {"server": proxy_srv}
-
-        browser = None
-        for ch in ("chrome", None):
-            try:
-                kw = dict(launch_kwargs)
-                if ch:
-                    kw["channel"] = ch
-                browser = p.chromium.launch(**kw)
-                break
-            except Exception:
-                continue
+        browser = _launch_browser(p, headless=headless, proxy_url=proxy_url)
         if browser is None:
             return result
 
         try:
             ctx = browser.new_context(
                 ignore_https_errors=True,
+                locale="zh-CN",
                 viewport={"width": 1280, "height": 800},
             )
             page = ctx.new_page()
@@ -234,28 +408,8 @@ def run_playwright_solver(
 
             cap_imgs: Dict[str, Any] = {}
             verify_state: Dict[str, str] = {"code": ""}
+            _attach_tcaptcha_interceptor(page, cap_imgs, verify_state)
 
-            def _on_response(res: Any) -> None:
-                if "cap_union_new_getcapbysig" in res.url and res.status == 200:
-                    try:
-                        raw = res.body()
-                        if "img_index=1" in res.url:
-                            cap_imgs["bg"] = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-                        elif "img_index=0" in res.url:
-                            cap_imgs["sprite"] = cv2.imdecode(
-                                np.frombuffer(raw, np.uint8), cv2.IMREAD_UNCHANGED
-                            )
-                    except Exception:
-                        pass
-                elif "cap_union_new_verify" in res.url and res.status == 200:
-                    try:
-                        m_ec = re.search(r'"errorCode"\s*:\s*"(\d+)"', res.text())
-                        if m_ec:
-                            verify_state["code"] = m_ec.group(1)
-                    except Exception:
-                        pass
-
-            page.on("response", _on_response)
             page.goto(target_url, wait_until="networkidle", timeout=25000)
 
             has_verify_btn = False
@@ -267,116 +421,15 @@ def run_playwright_solver(
 
             if has_verify_btn:
                 page.locator("#js_verify").first.click(timeout=5000)
-                for _ in range(6):
-                    for _ in range(25):
-                        page.wait_for_timeout(250)
-                        try:
-                            if "wappoc_appmsgcaptcha" not in page.url:
-                                break
-                        except Exception:
-                            pass
-                        if "bg" in cap_imgs and "sprite" in cap_imgs:
-                            break
-
-                    try:
-                        if "wappoc_appmsgcaptcha" not in page.url:
-                            break
-                    except Exception:
-                        pass
-
-                    drag_frame = next((f for f in page.frames if "drag_ele" in f.url), None)
-                    if not drag_frame or "bg" not in cap_imgs or "sprite" not in cap_imgs:
-                        continue
-
-                    page.wait_for_timeout(450)
-                    try:
-                        frame_box = page.evaluate(
-                            """() => {
-                                const el = document.querySelector("iframe#tcaptcha_iframe_dy");
-                                return el ? el.getBoundingClientRect() : null;
-                            }"""
-                        )
-                        dom_info = drag_frame.evaluate(
-                            """() => {
-                                const bg = document.querySelector("#slideBg");
-                                const fg = Array.from(document.querySelectorAll(".tc-fg-item"));
-                                return {
-                                    bgRect: bg ? bg.getBoundingClientRect() : null,
-                                    fgItems: fg.map(el => ({
-                                        cls: el.className,
-                                        style: el.getAttribute("style") || "",
-                                        bgImg: getComputedStyle(el).backgroundImage,
-                                        bgSize: getComputedStyle(el).backgroundSize,
-                                        bgPos: getComputedStyle(el).backgroundPosition,
-                                        rect: el.getBoundingClientRect()
-                                    }))
-                                };
-                            }"""
-                        )
-                    except Exception:
-                        continue
-
-                    if not frame_box:
-                        continue
-                    sol = _calc_tcaptcha_drag_dx(cap_imgs.get("bg"), cap_imgs.get("sprite"), dom_info)
-                    cap_imgs.clear()
-                    if not sol:
-                        continue
-
-                    dx, s_it, _ = sol
-                    sx = frame_box["x"] + s_it["rect"]["x"] + s_it["rect"]["width"] / 2 + random.uniform(-3.0, 3.0)
-                    sy = frame_box["y"] + s_it["rect"]["y"] + s_it["rect"]["height"] / 2 + random.uniform(-2.0, 2.0)
-
-                    page.mouse.move(sx - 60, sy - 40, steps=6)
-                    time.sleep(random.uniform(0.08, 0.15))
-                    page.mouse.move(sx, sy, steps=8)
-                    time.sleep(random.uniform(0.12, 0.22))
-                    page.mouse.down()
-                    time.sleep(random.uniform(0.08, 0.14))
-
-                    overshoot = random.uniform(1.5, 3.0)
-                    total_steps = random.randint(26, 36)
-                    for i in range(1, total_steps + 1):
-                        t = i / total_steps
-                        ease = 1.0 - (1.0 - t) ** 3
-                        cx = sx + (dx + overshoot) * ease
-                        cy = sy + float(np.sin(t * np.pi)) * random.uniform(-2.0, 2.0)
-                        page.mouse.move(cx, cy)
-                        time.sleep(random.uniform(0.012, 0.025))
-
-                    time.sleep(random.uniform(0.06, 0.12))
-                    for i in range(1, 5):
-                        cx = sx + dx + overshoot * (1.0 - i / 4.0)
-                        page.mouse.move(cx, sy + random.uniform(-0.4, 0.4))
-                        time.sleep(random.uniform(0.02, 0.04))
-                    time.sleep(random.uniform(0.10, 0.18))
-                    verify_state["code"] = ""
-                    page.mouse.up()
-
-                    for _ in range(20):
-                        try:
-                            page.wait_for_timeout(200)
-                            if verify_state["code"] or "wappoc_appmsgcaptcha" not in page.url:
-                                break
-                        except Exception:
-                            time.sleep(0.2)
-
-                    if verify_state["code"] and verify_state["code"] != "0":
-                        continue
-
-                    passed = False
-                    for _ in range(30):
-                        try:
-                            page.wait_for_timeout(350)
-                            cur_url = page.url
-                            if "wappoc_appmsgcaptcha" not in cur_url:
-                                if page.locator("#js_content, .weui-msg__title").count() > 0:
-                                    passed = True
-                                    break
-                        except Exception:
-                            time.sleep(0.35)
-                    if passed:
-                        break
+                _attempt_solve_tcaptcha_slider(
+                    page,
+                    cap_imgs,
+                    verify_state,
+                    is_still_blocked_fn=lambda pg: (
+                        "wappoc_appmsgcaptcha" in pg.url
+                        or pg.locator("#js_content, .weui-msg__title").count() == 0
+                    ),
+                )
 
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=10000)
@@ -400,6 +453,159 @@ def run_playwright_solver(
             browser.close()
 
     return result
+
+
+def run_playwright_sogou_search(
+    search_url: str,
+    *,
+    headless: bool = True,
+    proxy_url: str = "",
+) -> Dict[str, Any]:
+    """Render Sogou WeChat search page via Playwright Chromium (auto-solving TCaptcha if shown)."""
+    result: Dict[str, Any] = {
+        "ok": False,
+        "final_url": search_url,
+        "html": "",
+        "cookies": {},
+        "user_agent": "",
+    }
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return result
+
+    with sync_playwright() as p:
+        browser = _launch_browser(p, headless=headless, proxy_url=proxy_url)
+        if browser is None:
+            return result
+
+        try:
+            ctx = browser.new_context(
+                ignore_https_errors=True,
+                locale="zh-CN",
+                viewport={"width": 1280, "height": 800},
+            )
+            page = ctx.new_page()
+            page.add_init_script(
+                "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+            )
+            real_ua = page.evaluate("() => navigator.userAgent")
+            result["user_agent"] = real_ua
+
+            cap_imgs: Dict[str, Any] = {}
+            verify_state: Dict[str, str] = {"code": ""}
+            try:
+                _attach_tcaptcha_interceptor(page, cap_imgs, verify_state)
+            except ImportError:
+                pass
+
+            page.goto(search_url, wait_until="domcontentloaded", timeout=25000)
+            try:
+                page.wait_for_selector(
+                    "article.result-card, ul.news-list > li, iframe#tcaptcha_iframe_dy, #seccodeImage",
+                    timeout=12000,
+                )
+            except Exception:
+                page.wait_for_timeout(2500)
+
+            # If Sogou triggered TCaptcha slider, solve it automatically
+            if ("/captcha" in page.url or "antispider" in page.url) and cap_imgs is not None:
+                try:
+                    import cv2  # noqa: F401
+                    import numpy as np  # noqa: F401
+
+                    _attempt_solve_tcaptcha_slider(
+                        page,
+                        cap_imgs,
+                        verify_state,
+                        is_still_blocked_fn=lambda pg: (
+                            "/captcha" in pg.url
+                            or "antispider" in pg.url
+                            or (
+                                pg.locator("article.result-card").count() == 0
+                                and pg.locator("ul.news-list > li").count() == 0
+                            )
+                        ),
+                    )
+                    try:
+                        page.wait_for_selector("article.result-card, ul.news-list > li", timeout=10000)
+                    except Exception:
+                        pass
+                except ImportError:
+                    pass
+
+            final_url = page.url
+            html_content = page.content()
+            sg_cookies = {
+                ck["name"]: ck["value"]
+                for ck in ctx.cookies()
+                if "sogou.com" in str(ck.get("domain") or "") and ck.get("name") and ck.get("value")
+            }
+            result["final_url"] = final_url
+            result["html"] = html_content
+            result["cookies"] = sg_cookies
+            result["ok"] = ("result-card" in html_content) or ("news-list" in html_content)
+        finally:
+            browser.close()
+
+    return result
+
+
+def fetch_sogou_search_via_playwright(
+    search_url: str,
+    *,
+    proxy_url: str = "",
+    timeout_sec: int = 55,
+) -> Dict[str, Any]:
+    """Subprocess-isolated Playwright Sogou search renderer (safe inside asyncio/threads)."""
+    xvfb_bin = shutil.which("xvfb-run")
+    script_path = str(Path(__file__).resolve())
+    with tempfile.NamedTemporaryFile(
+        mode="w+",
+        encoding="utf-8",
+        suffix=".json",
+        prefix="sg_pw_out_",
+        delete=False,
+    ) as out_f:
+        out_json_path = Path(out_f.name)
+
+    try:
+        base_cmd = [
+            sys.executable,
+            script_path,
+            "--mode",
+            "sogou-search",
+            "--url",
+            search_url,
+            "--output-json",
+            str(out_json_path),
+        ]
+        if proxy_url:
+            base_cmd.extend(["--proxy-url", proxy_url])
+
+        if xvfb_bin:
+            cmd = [xvfb_bin, "-a", *base_cmd]
+        else:
+            cmd = [*base_cmd, "--headless"]
+
+        subprocess.run(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout_sec,
+            check=False,
+        )
+        if out_json_path.exists() and out_json_path.stat().st_size > 0:
+            data = json.loads(out_json_path.read_text(encoding="utf-8", errors="ignore"))
+            if isinstance(data, dict):
+                return data
+    except Exception as exc:
+        print(f"[wechat-scraper] Playwright Sogou search exception: {exc}", file=sys.stderr)
+    finally:
+        out_json_path.unlink(missing_ok=True)
+
+    return {"ok": False, "final_url": search_url, "html": "", "cookies": {}, "user_agent": ""}
 
 
 def ensure_verified_wechat_poc_session(
@@ -445,6 +651,8 @@ def ensure_verified_wechat_poc_session(
                 base_cmd = [
                     sys.executable,
                     script_path,
+                    "--mode",
+                    "wechat-poc",
                     "--url",
                     mp_url,
                     "--output-json",
@@ -486,14 +694,19 @@ def ensure_verified_wechat_poc_session(
 
 
 def _cli_main() -> None:
-    parser = argparse.ArgumentParser(description="WeChat wappoc_appmsgcaptcha automatic solver")
+    parser = argparse.ArgumentParser(description="WeChat & Sogou Playwright helper")
+    parser.add_argument("--mode", choices=["wechat-poc", "sogou-search"], default="wechat-poc")
     parser.add_argument("--url", required=True)
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--proxy-url", default="")
     parser.add_argument("--output-json", default="")
     args = parser.parse_args()
 
-    res = run_playwright_solver(args.url, headless=args.headless, proxy_url=args.proxy_url)
+    if args.mode == "sogou-search":
+        res = run_playwright_sogou_search(args.url, headless=args.headless, proxy_url=args.proxy_url)
+    else:
+        res = run_playwright_solver(args.url, headless=args.headless, proxy_url=args.proxy_url)
+
     if args.output_json:
         Path(args.output_json).write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
     else:

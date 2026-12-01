@@ -14,6 +14,7 @@ import urllib.request
 from src.orchestrator import parse_sources, run_unified_crawl
 from src.polymarket import normalize_polymarket_event
 from src.server import UnifiedStandbyHandler
+from src.wappoc_solver import parse_playwright_proxy
 from src.wechat import WechatOfficialAccountScraper
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,6 +48,18 @@ class TestParsersAndOrchestrator(unittest.TestCase):
         self.assertEqual(parse_sources("polymarket,wechat"), ["polymarket", "wechat"])
         self.assertEqual(parse_sources(["wechat"]), ["wechat"])
         self.assertEqual(parse_sources(None), ["polymarket", "wechat"])
+
+    def test_parse_playwright_proxy(self) -> None:
+        cfg = parse_playwright_proxy("http://auto:my_secret@proxy.apify.com:8000")
+        self.assertEqual(
+            cfg,
+            {
+                "server": "http://proxy.apify.com:8000",
+                "username": "auto",
+                "password": "my_secret",
+            },
+        )
+        self.assertIsNone(parse_playwright_proxy(""))
 
     def test_polymarket_normalization(self) -> None:
         sample = {
